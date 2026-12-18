@@ -1,0 +1,19 @@
+{
+  "server": {
+    "addr": "0.0.0.0:8080",
+    "auth_key": ""
+  },
+  "strategy": "fallback",
+  "timeout_ms": 8000,
+  "_comment": "容器内必须监听 0.0.0.0 才能被端口映射访问；auth_key 由 SEARCH_AUTH_KEY 注入且必填。",
+  "providers": [
+    {
+      "name": "bocha",
+      "type": "bocha",
+      "enabled": true,
+      "api_key": "sk-change-me",
+      "base_url": "https://api.bocha.cn",
+      "priority": 1
+    }
+  ]
+}

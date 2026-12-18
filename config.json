@@ -1,0 +1,66 @@
+{
+  "server": {
+    "addr": "127.0.0.1:8080",
+    "auth_key": ""
+  },
+  "strategy": "fallback",
+  "timeout_ms": 8000,
+  "providers": [
+    {
+      "name": "bocha",
+      "type": "bocha",
+      "enabled": true,
+      "api_key": "sk-change-me",
+      "base_url": "https://api.bocha.cn",
+      "priority": 1
+    },
+    {
+      "name": "tavily",
+      "type": "tavily",
+      "enabled": false,
+      "api_key": "sk-change-me",
+      "base_url": "https://api.tavily.com",
+      "priority": 2
+    },
+    {
+      "name": "brave",
+      "type": "brave",
+      "enabled": false,
+      "api_key": "sk-change-me",
+      "base_url": "https://api.search.brave.com/res/v1",
+      "priority": 3
+    },
+    {
+      "name": "serper",
+      "type": "serper",
+      "enabled": false,
+      "api_key": "sk-change-me",
+      "base_url": "https://google.serper.dev",
+      "priority": 4
+    },
+    {
+      "name": "exa",
+      "type": "exa",
+      "enabled": false,
+      "api_key": "sk-change-me",
+      "base_url": "https://api.exa.ai",
+      "priority": 5
+    },
+    {
+      "name": "metaso",
+      "type": "metaso",
+      "enabled": false,
+      "api_key": "sk-change-me",
+      "base_url": "https://api.metaso.cn/v1",
+      "priority": 6
+    },
+    {
+      "name": "jina",
+      "type": "jina",
+      "enabled": false,
+      "api_key": "sk-change-me",
+      "base_url": "https://s.jina.ai",
+      "priority": 7
+    }
+  ]
+}

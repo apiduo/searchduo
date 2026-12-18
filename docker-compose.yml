@@ -1,0 +1,13 @@
+services:
+  search-aggregator:
+    build: .
+    image: search-aggregator:local
+    container_name: search-aggregator
+    restart: unless-stopped
+    # 约定：容器端口只绑回环，公网入口一律走 nginx 反代。
+    ports:
+      - "127.0.0.1:18080:8080"
+    env_file:
+      - .env
+    volumes:
+      - ./config.docker.json:/app/config.json:ro
