@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>searchduo · 一个接口，聚合全网搜索</title>
+<style>
+  :root {
+    --bg: #f6f8fc;
+    --panel: #ffffff;
+    --ink: #0f172a;
+    --sub: #475569;
+    --muted: #94a3b8;
+    --line: #e5eaf3;
+    --brand: #2563eb;
+    --brand-2: #6366f1;
+    --good: #0e9f6e;
+    --good-bg: #e6f7ef;
+    --shadow: 0 10px 30px rgba(37, 99, 235, .08), 0 2px 8px rgba(15, 23, 42, .04);
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* 背景柔光 */
+  body::before, body::after {
+    content: ""; position: fixed; z-index: 0; pointer-events: none;
+    border-radius: 50%; filter: blur(90px); opacity: .55;
+  }
+  body::before { width: 520px; height: 520px; left: -140px; top: -160px; background: #dbeafe; }
+  body::after  { width: 460px; height: 460px; right: -120px; top: 80px;  background: #e0e7ff; }
+
+  .topbar {
+    position: relative; z-index: 2;
+    max-width: 1120px; margin: 0 auto; padding: 22px 28px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  .brand .logo {
+    width: 34px; height: 34px; border-radius: 11px;
+    background: linear-gradient(135deg, #3b82f6, #6366f1);
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, .35);
+  }
+  .brand .logo svg { width: 19px; height: 19px; }
+  .brand .name { font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand .beta {
+    font-size: 11px; font-weight: 600; color: var(--brand);
+    background: #eaf1ff; border: 1px solid #d6e4ff; padding: 2px 7px; border-radius: 999px;
+  }
+  .top-links { display: flex; align-items: center; gap: 18px; font-size: 13.5px; }
+  .top-links a, .top-links button {
+    color: var(--sub); text-decoration: none; background: none; border: 0; cursor: pointer;
+    font: inherit; padding: 0;
+  }
+  .top-links a:hover, .top-links button:hover { color: var(--brand); }
+
+  main { position: relative; z-index: 1; }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    max-width: 860px; margin: 0 auto; padding: 86px 24px 64px;
+    text-align: center;
+  }
+  .hero .mark {
+    width: 64px; height: 64px; border-radius: 20px; margin: 0 auto 22px;
+    background: linear-gradient(135deg, #3b82f6, #6366f1);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 14px 34px rgba(59, 130, 246, .34);
+  }
+  .hero .mark svg { width: 32px; height: 32px; }
+  .hero h1 {
+    margin: 0 0 14px; font-size: 42px; line-height: 1.22; letter-spacing: -.5px; font-weight: 800;
+  }
+  .hero h1 em { font-style: normal; background: linear-gradient(120deg, #2563eb, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero .sub { margin: 0 auto 36px; max-width: 620px; color: var(--sub); font-size: 16px; line-height: 1.7; }
+
+  .searchbox {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 8px 8px 8px 18px;
+    box-shadow: var(--shadow);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .searchbox:focus-within { border-color: #bcd0ff; box-shadow: 0 0 0 4px rgba(59,130,246,.12), var(--shadow); }
+  .searchbox .lens { width: 20px; height: 20px; flex: 0 0 auto; color: var(--muted); }
+  .searchbox input {
+    flex: 1; border: 0; outline: 0; font-size: 17px; padding: 14px 2px;
+    background: transparent; color: var(--ink); min-width: 0;
+  }
+  .searchbox input::placeholder { color: #a7b3c8; }
+  .searchbox .go {
+    flex: 0 0 auto; border: 0; cursor: pointer; color: #fff; font-weight: 600; font-size: 15px;
+    background: linear-gradient(135deg, #3b82f6, #4f46e5);
+    padding: 0 26px; height: 48px; border-radius: 13px;
+    box-shadow: 0 6px 16px rgba(59, 130, 246, .32);
+  }
+  .searchbox .go:hover { filter: brightness(1.04); }
+  .searchbox .go:disabled { opacity: .6; cursor: default; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 22px; }
+  .chip {
+    font-size: 13.5px; color: var(--sub); background: #fff; border: 1px solid var(--line);
+    padding: 8px 15px; border-radius: 999px; cursor: pointer; transition: all .15s;
+  }
+  .chip:hover { color: var(--brand); border-color: #bcd0ff; background: #f5f9ff; }
+
+  .sources { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 30px; }
+  .source {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #334155;
+    background: rgba(255,255,255,.75); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px;
+  }
+  .source i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .s-bocha i { background: #2563eb; } .s-tavily i { background: #0ea5e9; }
+  .s-brave i { background: #f97316; } .s-serper i { background: #10b981; }
+  .s-exa i { background: #8b5cf6; } .s-metaso i { background: #ef4444; } .s-jina i { background: #f59e0b; }
+
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; max-width: 860px; margin: 58px auto 0; padding: 0 24px; }
+  .feature {
+    background: rgba(255,255,255,.8); border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px 18px;
+    text-align: left;
+  }
+  .feature .ic { width: 34px; height: 34px; border-radius: 10px; background: #eef4ff; color: var(--brand); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .feature .ic svg { width: 18px; height: 18px; }
+  .feature h3 { margin: 0 0 6px; font-size: 15px; }
+  .feature p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--sub); }
+
+  footer { position: relative; z-index: 1; text-align: center; color: var(--muted); font-size: 12.5px; padding: 46px 24px 34px; }
+  footer a { color: var(--sub); text-decoration: none; }
+  footer a:hover { color: var(--brand); }
+
+  /* ---------- Results ---------- */
+  .results { display: none; max-width: 880px; margin: 0 auto; padding: 6px 24px 40px; }
+  body.searched .hero { display: none; }
+  body.searched .results { display: block; }
+
+  .results .topbar-small { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .results .topbar-small .brand .name { font-size: 16px; }
+  .results .topbar-small .brand .logo { width: 30px; height: 30px; border-radius: 9px; }
+  .results .topbar-small .searchbox { flex: 1; box-shadow: none; padding: 5px 6px 5px 14px; border-radius: 14px; }
+  .results .topbar-small .searchbox input { font-size: 15px; padding: 9px 2px; }
+  .results .topbar-small .searchbox .go { height: 38px; padding: 0 20px; font-size: 14px; border-radius: 10px; }
+
+  .stats {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--sub); font-size: 13px;
+    margin: 4px 0 16px;
+  }
+  .stats .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px;
+  }
+  .stats .pill b { color: var(--ink); font-weight: 600; }
+  .stats .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); display: inline-block; }
+
+  .card {
+    display: flex; gap: 18px; align-items: flex-start;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px 20px; margin-bottom: 12px;
+    transition: box-shadow .15s, border-color .15s;
+  }
+  .card:hover { border-color: #cfdcff; box-shadow: 0 8px 24px rgba(37, 99, 235, .07); }
+  .card .main { flex: 1; min-width: 0; }
+  .site-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12.5px; color: var(--muted); }
+  .avatar {
+    width: 20px; height: 20px; border-radius: 6px; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 11px; font-weight: 700;
+  }
+  .site-row .site { color: var(--sub); font-weight: 600; }
+  .site-row .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .title {
+    display: block; font-size: 18px; font-weight: 650; color: #1d4ed8; text-decoration: none;
+    line-height: 1.4; margin-bottom: 6px;
+  }
+  .card .title:hover { text-decoration: underline; }
+  .card .snippet { margin: 0 0 4px; color: #334155; font-size: 14px; line-height: 1.65; }
+  .card .summary { margin: 0; color: var(--sub); font-size: 13.5px; line-height: 1.7; }
+  .card .meta { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .score { flex: 0 0 auto; text-align: right; padding-top: 2px; }
+  .score .num { font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .score .tag { display: block; margin-top: 4px; font-size: 11px; color: var(--sub); }
+  .score .tag.good { color: var(--good); background: var(--good-bg); border-radius: 6px; padding: 2px 6px; font-weight: 600; }
+
+  .empty {
+    text-align: center; padding: 56px 20px; color: var(--sub);
+    background: #fff; border: 1px dashed var(--line); border-radius: 16px;
+  }
+  .error-box {
+    background: #fff5f5; border: 1px solid #fecaca; color: #b91c1c; border-radius: 14px;
+    padding: 14px 16px; font-size: 13.5px; line-height: 1.6; margin-bottom: 12px;
+  }
+  @media (max-width: 720px) {
+    .hero h1 { font-size: 30px; }
+    .features { grid-template-columns: 1fr; }
+    .card { flex-direction: column; }
+    .score { text-align: left; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" title="searchduo">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="#fff" stroke-width="2.2"/><path d="M16 16l4.2 4.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </span>
+      <span class="name">searchduo</span>
+      <span class="beta">聚合搜索</span>
+    </a>
+    <nav class="top-links">
+      <button id="apikeyBtn" type="button" title="设置访问密钥">API Key</button>
+      <a href="https://github.com/apiduo/searchduo" target="_blank" rel="noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" id="hero">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="#fff" stroke-width="2.2"/><path d="M16 16l4.2 4.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </div>
+      <h1>一个接口，<em>聚合全网搜索</em></h1>
+      <p class="sub">DeepSeek Search 协议兼容 · 博查 / Tavily / Brave / Serper / Exa / 秘塔 / Jina 统一接入<br>自动去重、确定性排序，一次调用拿到全网结果</p>
+
+      <form class="searchbox" id="heroForm">
+        <svg class="lens" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.2 4.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <input id="heroInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜点什么…（支持 site: / &quot;短语&quot; / -排除 等语法）" aria-label="搜索">
+        <button class="go" id="heroGo" type="submit">搜索</button>
+      </form>
+
+      <div class="chips" id="heroChips">
+        <button class="chip" type="button">DeepSeek V4 发布</button>
+        <button class="chip" type="button">Claude Code 使用体验</button>
+        <button class="chip" type="button">Python 3.15 新特性</button>
+        <button class="chip" type="button">RTX 5090 评测</button>
+      </div>
+
+      <div class="sources" aria-label="支持的搜索源">
+        <span class="source s-bocha"><i></i>博查</span>
+        <span class="source s-tavily"><i></i>Tavily</span>
+        <span class="source s-brave"><i></i>Brave</span>
+        <span class="source s-serper"><i></i>Serper</span>
+        <span class="source s-exa"><i></i>Exa</span>
+        <span class="source s-metaso"><i></i>秘塔</span>
+        <span class="source s-jina"><i></i>Jina</span>
+      </div>
+    </section>
+
+    <section class="results" id="results" aria-live="polite">
+      <div class="topbar-small">
+        <a class="brand" href="/" title="searchduo">
+          <span class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="#fff" stroke-width="2.2"/><path d="M16 16l4.2 4.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+          </span>
+        </a>
+        <form class="searchbox" id="topForm">
+          <input id="topInput" type="search" autocomplete="off" spellcheck="false" aria-label="搜索">
+          <button class="go" id="topGo" type="submit">搜索</button>
+        </form>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div id="errBox"></div>
+      <div id="list"></div>
+    </section>
+
+    <div class="features" id="features">
+      <div class="feature">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+        <h3>7 家搜索源聚合</h3>
+        <p>博查、Tavily、Brave、Serper、Exa、秘塔、Jina，一次调用并发检索，按策略自动路由。</p>
+      </div>
+      <div class="feature">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12l4 4L19 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3>自动去重 · 确定性排序</h3>
+        <p>URL 归一化去重保留最高分，同分按来源优先级与名次裁决，同一输入永远同一输出。</p>
+      </div>
+      <div class="feature">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none"><path d="M8 4h8a2 2 0 012 2v12a2 2 0 01-2 2H8a2 2 0 01-2-2V6a2 2 0 012-2z" stroke="currentColor" stroke-width="2"/><path d="M9 9h6M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+        <h3>DeepSeek 协议兼容</h3>
+        <p>POST /v1/tools/search，字段与官方 Search API 一致，客户端改 base_url 即可接入。</p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    searchduo · Open-source search aggregation API ·
+    <a href="https://github.com/apiduo/searchduo" target="_blank" rel="noreferrer">github.com/apiduo/searchduo</a>
+  </footer>
+
+<script>
+(function () {
+  var RESULT_LIMIT = 10;
+  var STORE_KEY = 'searchduo_api_key';
+  var PROVIDER_NAMES = {
+    bocha: '博查', tavily: 'Tavily', brave: 'Brave', serper: 'Serper',
+    exa: 'Exa', metaso: '秘塔', jina: 'Jina'
+  };
+  var AVATAR_COLORS = ['#2563eb', '#0ea5e9', '#f97316', '#10b981', '#8b5cf6', '#ef4444', '#f59e0b', '#14b8a6', '#6366f1'];
+
+  var body = document.body;
+  var resultsEl = document.getElementById('results');
+  var listEl = document.getElementById('list');
+  var statsEl = document.getElementById('stats');
+  var errEl = document.getElementById('errBox');
+  var heroForm = document.getElementById('heroForm');
+  var heroInput = document.getElementById('heroInput');
+  var topForm = document.getElementById('topForm');
+  var topInput = document.getElementById('topInput');
+  var featuresEl = document.getElementById('features');
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function hostOf(u) {
+    try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+  }
+  function fmtDate(s) {
+    if (!s) return '';
+    var d = new Date(s);
+    if (isNaN(d.getTime())) return '';
+    var y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+  function avatarColor(key) {
+    var h = 0;
+    for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return AVATAR_COLORS[h % AVATAR_COLORS.length];
+  }
+
+  function setBusy(busy) {
+    document.getElementById('heroGo').disabled = busy;
+    document.getElementById('topGo').disabled = busy;
+  }
+
+  function showError(msg) {
+    errEl.innerHTML = '<div class="error-box">' + esc(msg) + '</div>';
+  }
+
+  function renderStats(resp, ms) {
+    var used = (resp.headers.get('X-Search-Providers') || '').split(',').filter(Boolean)
+      .map(function (p) { return PROVIDER_NAMES[p] || p; });
+    var count = listEl.children.length;
+    var html = '';
+    html += '<span class="pill"><span class="dot"></span>聚合完成</span>';
+    if (used.length) html += '<span class="pill">来源 <b>' + esc(used.join(' · ')) + '</b></span>';
+    html += '<span class="pill">结果 <b>' + count + '</b> 条</span>';
+    html += '<span class="pill">耗时 <b>' + Math.round(ms) + ' ms</b></span>';
+    statsEl.innerHTML = html;
+  }
+
+  function renderResults(items) {
+    if (!items.length) {
+      listEl.innerHTML = '<div class="empty">没有找到相关结果。换个关键词试试？</div>';
+      return;
+    }
+    var html = '';
+    items.forEach(function (r, idx) {
+      var host = hostOf(r.url);
+      var site = r.site_name || host || '来源';
+      var initial = (site || '?').trim().charAt(0).toUpperCase();
+      var score = typeof r.rerank_score === 'number' ? r.rerank_score : 0;
+      var good = score >= 1.5;
+      var summary = r.summary && r.summary !== r.snippet ? r.summary : '';
+      var meta = [];
+      var d = fmtDate(r.date);
+      if (d) meta.push(d);
+      if (typeof r.authority === 'number' && r.authority >= 3) meta.push('权威来源');
+      html += '<article class="card">';
+      html += '  <div class="main">';
+      html += '    <div class="site-row">';
+      html += '      <span class="avatar" style="background:' + avatarColor(host || site) + '">' + esc(initial) + '</span>';
+      html += '      <span class="site">' + esc(site) + '</span>';
+      if (host) html += '      <span class="host">' + esc(host) + '</span>';
+      html += '    </div>';
+      html += '    <a class="title" href="' + esc(r.url) + '" target="_blank" rel="noreferrer">' + esc(r.title || r.url) + '</a>';
+      if (r.snippet) html += '    <p class="snippet">' + esc(r.snippet) + '</p>';
+      if (summary) html += '    <p class="summary">' + esc(summary) + '</p>';
+      if (meta.length) html += '    <div class="meta">' + esc(meta.join(' · ')) + '</div>';
+      html += '  </div>';
+      html += '  <div class="score"><span class="num">' + score.toFixed(2) + '</span>';
+      html += good ? '<span class="tag good">优质</span>' : '<span class="tag">相关</span>';
+      html += '  </div>';
+      html += '</article>';
+    });
+    listEl.innerHTML = html;
+    renderStats(window.__lastResp, window.__lastMs);
+  }
+
+  async function runSearch(q) {
+    q = (q || '').trim();
+    if (!q) return;
+    body.classList.add('searched');
+    featuresEl.style.display = 'none';
+    errEl.innerHTML = '';
+    listEl.innerHTML = '<div class="empty">正在聚合搜索…</div>';
+    statsEl.innerHTML = '';
+    setBusy(true);
+
+    var headers = { 'Content-Type': 'application/json' };
+    var key = localStorage.getItem(STORE_KEY);
+    if (key) headers['Authorization'] = 'Bearer ' + key;
+
+    var t0 = performance.now();
+    try {
+      var resp = await fetch('/v1/tools/search', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ query: q, count: RESULT_LIMIT, need_content: false })
+      });
+      var ms = performance.now() - t0;
+      window.__lastResp = resp;
+      window.__lastMs = ms;
+      if (!resp.ok) {
+        var msg = 'HTTP ' + resp.status;
+        try {
+          var errBody = await resp.json();
+          if (errBody && errBody.error && errBody.error.message) msg = errBody.error.message + '（HTTP ' + resp.status + '）';
+        } catch (e) {}
+        listEl.innerHTML = '';
+        statsEl.innerHTML = '';
+        showError('搜索失败：' + msg);
+        return;
+      }
+      var data = await resp.json();
+      renderResults((data && data.results) || []);
+    } catch (err) {
+      listEl.innerHTML = '';
+      statsEl.innerHTML = '';
+      showError('搜索失败：' + (err && err.message ? err.message : '网络错误'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function syncInputs(q) {
+    heroInput.value = q;
+    topInput.value = q;
+  }
+
+  heroForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = heroInput.value.trim();
+    if (!q) return;
+    syncInputs(q);
+    history.replaceState(null, '', '?q=' + encodeURIComponent(q));
+    runSearch(q);
+  });
+  topForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = topInput.value.trim();
+    if (!q) return;
+    syncInputs(q);
+    history.replaceState(null, '', '?q=' + encodeURIComponent(q));
+    runSearch(q);
+  });
+  document.getElementById('heroChips').addEventListener('click', function (e) {
+    var t = e.target.closest('.chip');
+    if (!t) return;
+    var q = t.textContent.trim();
+    syncInputs(q);
+    history.replaceState(null, '', '?q=' + encodeURIComponent(q));
+    runSearch(q);
+  });
+  document.getElementById('apikeyBtn').addEventListener('click', function () {
+    var cur = localStorage.getItem(STORE_KEY) || '';
+    var v = window.prompt('设置访问密钥（Authorization: Bearer <key>）。留空则清除。', cur);
+    if (v === null) return;
+    v = v.trim();
+    if (v) localStorage.setItem(STORE_KEY, v); else localStorage.removeItem(STORE_KEY);
+  });
+
+  // ?q= 自动搜索
+  var initialQ = new URLSearchParams(location.search).get('q');
+  if (initialQ) {
+    syncInputs(initialQ);
+    runSearch(initialQ);
+  }
+})();
+</script>
+</body>
+</html>

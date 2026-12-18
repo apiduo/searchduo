@@ -159,3 +159,19 @@ func TestBadQuery(t *testing.T) {
 		t.Fatalf("want 400, got %d", w.Code)
 	}
 }
+
+func TestHomepage(t *testing.T) {
+	h := NewHandler(core.NewEngine(nil, "fallback"), "", 0)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatalf("want 200 for homepage, got %d", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
+		t.Fatalf("homepage content-type = %q", ct)
+	}
+	if !strings.Contains(w.Body.String(), "searchduo") {
+		t.Fatal("homepage body missing brand")
+	}
+}
