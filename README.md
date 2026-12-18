@@ -174,4 +174,65 @@ go build ./...    # 通过
 5. **短时缓存与请求合并**：SERP 重复请求较多，进程内合并可降成本。
 6. **评分校准**：用真实样本校准位置分与 1.5 优质阈值的关系。
 
+**规划中的新数据源（2026-12-19 登记，尚未实现；已按官方文档核对能力边界）**：
+
+| 拟用 type | 服务 | 目标数据源（用户原始设想） | 官方契约要点 | 核对结论 / 风险 |
+|---|---|---|---|---|
+| `yuanbao` | 元宝搜索（腾讯云 `wsa`，Action=`SearchPro`，Version=`2025-05-08`） | 公众号 | API Key 模式：`POST https://api.wsa.cloud.tencent.com/SearchPro`，`Authorization: Bearer <key>`；或腾讯云 AK/SK 签名 `wsa.tencentcloudapi.com`。入参 `Query` / `Cnt`（10~50，步进 10）/ `Mode`（0/1/2，旗舰版）/ `Site` / `Freshness` / `NeedContent`。出参 `Pages` 是**字符串数组，每个元素需二次 JSON 反序列化**；字段 title / url / date（`YYYY/MM/DD HH:MM:SS`）/ passage / content / site / score（0~1）/ favicon / authority_level（0~5，旗舰版）。通用版 ¥4/千次，旗舰版 ¥26/千次。 | **官方 FAQ 明确：因内容版权原因，B 端 API 暂不支持微信公众号内容**（仅 C 端 so.qq.com / 元宝 App 可检索公众号）。"腾讯优质内容生态"指腾讯新闻、搜狗百科、企鹅号。**以公众号为目标时元宝搜索 API 无法达成**，需另寻第三方公众号数据服务。另 `ParseDate` 目前不识别斜杠日期格式，适配时需补。 |
+| `doubao` | 豆包搜索（火山引擎，原名「联网搜索 / 融合信息搜索」，SearchInfinity） | 抖音 + 头条 | API Key 模式：`POST https://open.feedcoopapi.com/search_api/web_search`，`Authorization: Bearer <key>`，`Action=WebSearch&Version=2025-01-01`；或 IAM AK/SK `mercury.volcengineapi.com`。入参 `Query` / `SearchType` / `Filter{NeedContent, NeedUrl}` / `EnableWaiting`。返回含 `Content`、`PublishTime`（ISO8601 带时区）、`AuthInfoLevel`（1 非常权威~4 一般不权威）及各类卡片。 | **"抖音"信源实为抖音百科词条 + 头条图文，不含抖音视频**（抖音视频仅在「联网问答 Agent」Pro 版提供）；Ark 联网内容插件口径：`sources` 可选 `toutiao`（头条图文）/ `douyin`（抖音百科）/ `moji`（墨迹天气）。计费（联网内容插件口径）：联网资源 ¥4/千次（每月前 20K 免费），头条/抖音资源各 ¥6/千次。若目标是抖音视频内容，需评估「联网问答 Agent」或抖音开放平台，而非豆包搜索 API。 |
+
+**公众号数据源替代选型（2026-12-19 核对公开页面）**：
+
+| 候选 | 能否「关键词→公众号文章」 | 接入与费用 | 结论 |
+|---|---|---|---|
+| **极致了数据**（dajiala.com） | 能。`POST /fbmain/monitor/v3/web_search`「搜一搜 实时搜全部(公众号文章)(可排序)」或「文章类目」；另有 `article_detail`（0.03 元/次）、`post_history` 历史发文（0.14 元/次，每页 10 次发文）、`article_info`（0.03 元/次） | 注册拿 API Key，POST JSON，**0.5 元/次**，最低 5 元起充；文档需登录后看 | **首选**：自助开通、按次计费、接入成本最低。但单价是博查（0.036 元/次）的约 14 倍，**只宜作为独立开关/低优先级来源**，不适合默认全量 `all` 或高频轮询；字段细节需注册后拿文档与真实样本确认 |
+| **西瓜数据**开放平台 | 能，但仅**近 24h / 7d / 30d / 60d** 窗口。`POST openapi.xiguaji.com/v3/ArticleSearch/GetArticleListByKeyWord`（`Keyword` / `DayRangeType` / `PageSize`≤500 / `MinArticleId`，`ScrollId` 5 分钟滚动）；返回 Title/Content/Url/ReadNumber/LikeNumber/PublishTime/BizName/WechatId/LogoUrl | 价格不公开，需商务开通；滚动窗口而非 Top-N | **企业级备选**：契约最干净、带阅读点赞；**不适合全量历史检索**，接入前需确认价格与开通门槛 |
+| 清博（gsdata.cn） | 能（`/pubsent/full-search/index`，`keywords_include` / `media_type` / 时间范围等） | OAuth/HMAC 或 `app_key`/`app_secret`，点数/合同制，无公开价 | 舆情/政务导向，个人开发者自助程度低；仅企业大项目考虑 |
+| 新榜 | 原公众号抓取 API（`api.newrank.cn/api/sync/weixin/...`）**已于 2026-11~12 月下线**（额度归零、充值 404）；现仅「定制 API」需企业商务 | — | **不再考虑** |
+| 博查 / 秘塔（已在册） | 非公众号专用，只能靠通用网页索引碰运气命中 `mp.weixin.qq.com` | 博查 0.036 元/次、秘塔约 0.03 元/次 | 仅作补充线索，不作为公众号数据源 |
+| 海外按次 API（EveryInfra / DataXAPI / FeedMCP 等） | 能（JSON、按次，$0.008~$0.03/次量级） | 新服务商，主体/合规/发票与数据来源待核 | 价格低，可作比价备选；**上线前必须用已知文章标题回查抽样验证命中率** |
+
+合规提示：第三方数据本质是微信搜一搜/搜狗结果的镜像，采购前应确认数据来源可说明性并在合同中写明；**不要自建搜狗微信抓取**（反爬严格、易封 IP，且有合规风险）。微信官方不提供「关键词搜全网公众号文章」API。
+
+接入时按既有约定：一个 adapter 一个文件 + `init()` 注册 + `config.json` 增条目 + `.env.example` 增 `SEARCH_<NAME>_API_KEY` 占位，核心不改动；主页来源标记（`index.html` 的 `SOURCE_LABEL` 与 `.s-*` 样式）同步补两项。
+
+### 公众号文章源 `wechat_mp`：吸收极致了数据的接口/服务形式，driver 可平替（2026-12-19 定稿设计，未实现）
+
+**定调**：`type` 表达数据域（`wechat_mp` = 关键词→公众号文章），**供应商放在 `driver` 字段**。首个 driver 接 `jizhile`（极致了数据），后续用 `yuanbao_c`（元宝 C 端搜索，逆向接口）**平替**；切换只改配置里的 `driver`，北向契约、路由/去重/排序、主页均不动。
+
+**1）吸收的接口形式（jizhile driver，已核对 Apifox 共享文档与实测转述）**
+
+- 入口 `POST {base_url}/fbmain/monitor/v3/web_search`，JSON body；**API Key 放 body 的 `key` 字段**（不是 header），并带 `"verifycode": ""`。
+- 请求参数：`mode`（1=全部/2=搜账号，文章检索用 1）、`keyword`、`search_type`=1（文章）、`sort_type`=2（按热度，其他枚举以文档为准）、`publish_time_type`=2（最近 7 天等）、`currentPage`、`offset`、`cookies_buffer`（回填上一页返回的 `cookies`）。**翻页是有状态游标**（`cookies`/`cookies_buffer`/`continueFlag`），不是纯 offset。
+- 返回：`data[0].subBoxes[].items[]` 嵌套；搜账号时字段在 `jumpInfo`（`nickName` / `userName` 原始 id / `bizuin` / `aliasName` wxid / `headHDImgUrl` / `externalInfo` 认证主体）；文章 items 含 title / url / 公众号名 / 发布时间 / 阅读 / 点赞 / 在看 / 分享。顶层另有 `category`（tab 列表）。
+- 错误码：`0` 成功；`103`/`104` 请求频繁（2 秒后重试）；`105` 文章被删、`106` 违规/封号、`107` 公众号迁移 → 该条丢弃，不拖垮整次请求。
+- 降噪原则同秘塔：只取文章条目，`category`、下拉词、账号卡片一律丢弃。
+
+**2）吸收的服务形式（网关侧策略）**
+
+- 控制台注册发 key、**按次计费**：`web_search` 0.5 元/次、最低 5 元起充；`article_detail` 0.03 元/次、`article_info` 0.03 元/次、`post_history` 0.14 元/次。
+- 上游支持 5 路并发；新文章被搜一搜索引约 10~30 分钟；官方提示请求可能 >30 秒需加大客户端超时 ⇒ **与全局 `timeout_ms` 8000 冲突**，落地时需 provider 级 `timeout_ms`（建议 20000~30000）。
+- 网关策略：`enabled` 默认 false、`priority` 放最低（8）、**不进默认 `all`**；`count` 只取一页（一次调用一页）；`need_content` 才追加 `article_detail`（多花 0.03 元/次取正文）。
+
+**3）内部统一 driver 契约 `WeChatArticle` → `api.SearchResult` 映射**
+
+```go
+type WeChatArticle struct { // driver 输出，jizhile / yuanbao_c 都一样
+    Title, URL, Summary, Content     string
+    Nickname, Avatar, Author         string // 公众号名、头像、作者
+    PostTime                         string // RFC3339
+    Read, Like, Look, Share          int    // 互动数据（元宝C端可能缺，缺省 0）
+    Biz, GhID                        string
+}
+```
+映射：`site_name=Nickname`、`site_icon=Avatar`、`date=PostTime`、`snippet=Truncate(Summary,120)`、`summary=Summary/正文摘要`、`content=need_content 时正文`、`authority=-1`、`rerank_score` 默认 `RankScore` 位置分（互动数据齐备后可再校准）。
+
+**4）元宝 C 端平替 driver（`yuanbao_c`）约定**
+
+- 实现同一个 `wechatDriver` 接口（输入 keyword/count/时间范围 → 输出 `[]WeChatArticle`），C 端请求/解析细节独立成文件，不污染主逻辑。
+- 平替注意：C 端需要登录态/cookie（可复用本机自建 `minter-service` 过验证码）；有频率风控，必须限速；无 SLA，失败即交给 fallback。HTTP 复用 `httpclient.go`。
+- 切换方式：`config.json` 同一条目改 `"driver": "yuanbao_c"`（+ 对应凭据环境变量），其余不动。
+
+**5）落地改造清单（未做）**：`config.ProviderConfig` 增 `driver`、`timeout_ms`（`config.go` + `config_test`）；新增 `internal/provider/wechat_mp.go`（`wechatDriver` 接口 + `jizhile` driver + 预留 `yuanbao_c`）；`config.json` 加条目（`"name":"wechat_mp"`, enabled=false, priority 8）；`.env.example` 加 `SEARCH_WECHAT_MP_API_KEY=sk-change-me`；主页 `index.html` 加 `wechat_mp: '公众号'` 标签；`README` §2 表加一行。
+
 **验收边界**：七家 adapter 已按公开协议实现并有 mock 测试，但**未对七家真实 API 逐一联调**（密钥与网络所限）。秘塔响应包装、Jina JSON 顶层结构、各家条数上限等，需正式契约样本验证后再启用。
