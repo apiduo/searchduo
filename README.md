@@ -4,7 +4,7 @@
 
 任何 DeepSeek search 客户端只需把 base_url 指向本服务，即可无改造接入。
 
-内置搜索主页：服务启动后访问 `GET /` 即可使用——搜索框、来源标记、分数与去重后的聚合结果，直接调用 `/v1/tools/search`。
+内置搜索主页：服务启动后访问 `GET /` 即可使用——搜索框、聚合结果、关键词高亮、深浅色主题，直接调用同源的 `/v1/tools/search`。单文件内嵌进二进制，不依赖任何外部资源，详见 [§4 搜索主页](#搜索主页)。
 
 ---
 
@@ -124,6 +124,22 @@ curl http://127.0.0.1:18080/v1/tools/search \
   -d '{"query":"test","count":5}'
 ```
 
+### 搜索主页
+
+入口 `GET /`。`internal/gateway/web/index.html` 单文件，`go:embed` 进二进制；没有构建步骤，也不引用任何外部脚本、样式、字体或图片。
+
+- **搜索**：首页大搜索框 + 推荐卡片，结果页顶部常驻搜索框（带清空按钮）；`?q=` 可直接分享；按 `/` 聚焦搜索框。摘要里高亮查询词（中文按词切分）。
+- **不重复计费**：同一查询在途时的重复提交（连按回车、连点按钮）只发一次请求；浏览器前进 / 后退复用内存里的结果，不重新调用上游；新查询会中止尚未返回的旧请求。
+- **状态**：加载骨架屏、空结果、各类错误（401 / 429 / 502 / 503 / 超时 / 断网）各有文案；可重试的才给「重试」，401 给「设置 API Key」，补上密钥后自动重搜一次。
+- **访问密钥**：服务端配置了 `SEARCH_AUTH_KEY` 时，点右上角「API Key」填写；只存在本浏览器的 localStorage，随请求以 `Authorization: Bearer` 发送。
+- **主题与适配**：默认跟随系统深浅色，可手动切换并记住；375 / 768 / 1440 三档布局，触屏下按钮与输入框的点击区域不小于 44px；支持键盘操作与读屏，尊重「减少动态效果」设置。
+- **安全**：结果正文来自第三方搜索源，前端逐字段转义、链接只放行 `http(s)`。此外网关按页面内联脚本 / 样式的内容哈希下发 `Content-Security-Policy`（不含 `unsafe-inline`）：即使转义出现疏漏，被注入的脚本、事件属性、`style` 属性也不会生效，页面也无法向其他域名发请求；并禁止被其他站点内嵌。
+- **传输**：gzip 压缩（约 56 KB → 约 19 KB）+ `ETag` 条件请求，页面未变化时只回 `304`。
+
+反代注意：**不要在入口层改写主页的 HTML**（`sub_filter`、内容注入、HTML 压缩 / 混淆等）。内容一变，脚本哈希就对不上，浏览器会拒绝执行，页面会显示「页面脚本没有运行」的提示。只做透传即可；子路径部署（如 `/search/`）可以直接用，页面内的请求都是相对路径。
+
+新增搜索来源时，在 `index.html` 的 `PROVIDER_NAMES` 里补一项中文显示名（不补也能用，统计条会显示来源的原始名）。
+
 生产部署要点：
 
 - 容器端口只绑 `127.0.0.1`，公网入口走 nginx 反代，二级域名 `*.1task.cn`。
@@ -138,6 +154,8 @@ curl http://127.0.0.1:18080/v1/tools/search \
 cmd/server/main.go          启动、配置校验、优雅关闭、HTTP server 超时
 internal/api/types.go       北向契约（DeepSeek 兼容的请求/响应/错误结构）
 internal/gateway/handler.go HTTP 层：鉴权、校验、总预算、错误脱敏映射
+internal/gateway/homepage.go 搜索主页的响应：内容安全策略（按内联代码哈希生成）、gzip、ETag
+internal/gateway/web/       搜索主页 index.html（内嵌）与其纯函数的单元断言 index.test.mjs
 internal/core/engine.go     路由策略、去重聚合、评分排序、URL 归一化
 internal/provider/          南向适配器 + 注册表 + HTTP 骨架 + 错误分类 + 归一化工具
 internal/config/config.go   配置加载与集中校验
@@ -151,9 +169,12 @@ internal/config/config.go   配置加载与集中校验
 go test ./...     # 全部通过
 go vet ./...      # 无告警
 go build ./...    # 通过
+node internal/gateway/web/index.test.mjs   # 主页脚本的纯函数断言；本机有 Node 18+ 时 go test 会顺带执行
 ```
 
-测试覆盖：北向字段形状、鉴权、错误体 `param/code` 为 null、零 provider→503、all 全失败→502、错误脱敏不泄露上游原文、去重保留高分、URL 业务参数保留、原生 0 分不被提升、结构异常识别、合法空结果、非法日期、配置校验。
+测试覆盖：北向字段形状、鉴权、错误体 `param/code` 为 null、零 provider→503、all 全失败→502、错误脱敏不泄露上游原文、去重保留高分、URL 业务参数保留、原生 0 分不被提升、结构异常识别、合法空结果、非法日期、配置校验；主页的安全响应头与内容安全策略（含「页面必须能在自己的策略下运行」的静态检查）、gzip 协商、条件请求。
+
+主页的浏览器行为（键盘与焦点、历史、主题、三档响应式、各类错误状态、内容安全策略兜底、子路径反代）不在 `go test` 范围内：本次改版用无头 Chrome 与 WebKit（Safari 内核）对假上游 + 真实网关跑过 268 项断言并全部通过。之后改动主页交互时需要在浏览器里重新验证。
 
 ---
 
@@ -194,7 +215,7 @@ go build ./...    # 通过
 
 合规提示：第三方数据本质是微信搜一搜/搜狗结果的镜像，采购前应确认数据来源可说明性并在合同中写明；**不要自建搜狗微信抓取**（反爬严格、易封 IP，且有合规风险）。微信官方不提供「关键词搜全网公众号文章」API。
 
-接入时按既有约定：一个 adapter 一个文件 + `init()` 注册 + `config.json` 增条目 + `.env.example` 增 `SEARCH_<NAME>_API_KEY` 占位，核心不改动；主页来源标记（`index.html` 的 `SOURCE_LABEL` 与 `.s-*` 样式）同步补两项。
+接入时按既有约定：一个 adapter 一个文件 + `init()` 注册 + `config.json` 增条目 + `.env.example` 增 `SEARCH_<NAME>_API_KEY` 占位，核心不改动；主页来源显示名（`index.html` 的 `PROVIDER_NAMES`）同步补两项。
 
 ### 公众号文章源 `wechat_mp`：吸收极致了数据的接口/服务形式，driver 可平替（2026-12-19 定稿设计，未实现）
 
@@ -233,6 +254,6 @@ type WeChatArticle struct { // driver 输出，jizhile / yuanbao_c 都一样
 - 平替注意：C 端需要登录态/cookie（可复用本机自建 `minter-service` 过验证码）；有频率风控，必须限速；无 SLA，失败即交给 fallback。HTTP 复用 `httpclient.go`。
 - 切换方式：`config.json` 同一条目改 `"driver": "yuanbao_c"`（+ 对应凭据环境变量），其余不动。
 
-**5）落地改造清单（未做）**：`config.ProviderConfig` 增 `driver`、`timeout_ms`（`config.go` + `config_test`）；新增 `internal/provider/wechat_mp.go`（`wechatDriver` 接口 + `jizhile` driver + 预留 `yuanbao_c`）；`config.json` 加条目（`"name":"wechat_mp"`, enabled=false, priority 8）；`.env.example` 加 `SEARCH_WECHAT_MP_API_KEY=sk-change-me`；主页 `index.html` 加 `wechat_mp: '公众号'` 标签；`README` §2 表加一行。
+**5）落地改造清单（未做）**：`config.ProviderConfig` 增 `driver`、`timeout_ms`（`config.go` + `config_test`）；新增 `internal/provider/wechat_mp.go`（`wechatDriver` 接口 + `jizhile` driver + 预留 `yuanbao_c`）；`config.json` 加条目（`"name":"wechat_mp"`, enabled=false, priority 8）；`.env.example` 加 `SEARCH_WECHAT_MP_API_KEY=sk-change-me`；主页 `index.html` 的 `PROVIDER_NAMES` 加 `wechat_mp: '公众号'`；`README` §2 表加一行。
 
 **验收边界**：七家 adapter 已按公开协议实现并有 mock 测试，但**未对七家真实 API 逐一联调**（密钥与网络所限）。秘塔响应包装、Jina JSON 顶层结构、各家条数上限等，需正式契约样本验证后再启用。

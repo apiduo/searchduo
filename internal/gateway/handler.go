@@ -1,6 +1,6 @@
 // Package gateway 暴露北向 HTTP 接口（与类型定义 api 包分离，避免循环依赖）。
 //
-//	GET  /                 —— 搜索主页（内嵌静态页）
+//	GET  /                 —— 搜索主页（内嵌静态页，见 homepage.go）
 //	POST /v1/tools/search  —— DeepSeek Search 兼容端点
 //	GET  /health           —— 存活探针
 package gateway
@@ -8,7 +8,6 @@ package gateway
 import (
 	"context"
 	"crypto/subtle"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,9 +21,6 @@ import (
 )
 
 const maxBodyBytes = 1 << 20
-
-//go:embed web/index.html
-var homepageHTML []byte
 
 type Handler struct {
 	engine  *core.Engine
@@ -42,10 +38,8 @@ func NewHandler(engine *core.Engine, authKey string, budget time.Duration) *Hand
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
-	case r.URL.Path == "/" && r.Method == http.MethodGet:
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		_, _ = w.Write(homepageHTML)
+	case r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		serveHomepage(w, r)
 	case r.URL.Path == "/health" && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
