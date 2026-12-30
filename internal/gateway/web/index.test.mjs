@@ -24,13 +24,14 @@ const source = [
   grab(/^  var KEY_RE = .*\n/m),
   grab(/^  var STOP_WORDS = [\s\S]*?^  try \{[\s\S]*?catch \(e\) \{\}\n/m),
   ...['esc', 'resultUrl', 'pad2', 'fmtDate', 'fmtDuration', 'firstChar', 'avatarClass',
+    'scoreOf', 'hostOf', 'siteOf', 'sortItems', 'filterItems',
     'queryTerms', 'makeHighlighter', 'describeError', 'canRetry', 'keyProblem'].map(fn),
 ].join('\n');
 
 const sandbox = { Intl, URL, Date, Headers, console };
 vm.createContext(sandbox);
 vm.runInContext(source, sandbox);
-const { esc, resultUrl, fmtDate, fmtDuration, firstChar, avatarClass, makeHighlighter, describeError, canRetry, keyProblem } = sandbox;
+const { esc, resultUrl, fmtDate, fmtDuration, firstChar, avatarClass, makeHighlighter, describeError, canRetry, keyProblem, sortItems, filterItems } = sandbox;
 // 沙箱里创建的数组与外层的 Array 原型不同：取词结果先转成本域数组再比较。
 const queryTerms = (q) => Array.from(sandbox.queryTerms(q));
 const sorted = (q) => queryTerms(q).sort();
@@ -133,5 +134,23 @@ for (const bad of ['sk-测试', 'sk a', 'sk-abc\u200b', 'ｓｋ-abc', 'sk-abc\n'
 // 校验存在的理由：非 ASCII 密钥放进请求头会让 fetch 直接抛 TypeError（旧实现把它误报成「无法连接」）
 new Headers({ Authorization: 'Bearer sk-local-demo' });
 assert.throws(() => new Headers({ Authorization: 'Bearer sk-测试' }), TypeError);
+
+// ---- 结果排序与筛选（纯前端，不改写原数组） ----
+const list = [
+  { title: 'a', url: 'https://a.com/1', rerank_score: 1.2, date: '2026-12-01T00:00:00Z', site_name: '甲' },
+  { title: 'b', url: 'https://b.com/2', rerank_score: 2.4, date: '2026-12-03T00:00:00Z', site_name: '乙' },
+  { title: 'c', url: 'https://c.com/3', rerank_score: 2.4, date: null, site_name: '甲' },
+  { title: 'd', url: 'javascript:alert(1)', rerank_score: '2.9', date: 'invalid' },
+];
+const ids = (arr) => Array.from(arr, (x) => x.title);   // 转成本域数组再比较（沙箱数组原型不同）
+assert.deepEqual(ids(sortItems(list, 'default')), ['a', 'b', 'c', 'd']);
+assert.deepEqual(ids(sortItems(list, 'score')), ['b', 'c', 'a', 'd']);          // 同分保持原顺序；非数字分按 0
+assert.deepEqual(ids(sortItems(list, 'date')), ['b', 'a', 'c', 'd']);            // 无日期 / 非法日期排最后，同无日期保持原序
+assert.deepEqual(ids(list), ['a', 'b', 'c', 'd']);                                 // 不修改入参
+assert.deepEqual(ids(filterItems(list, true, '')), ['b', 'c']);                    // ≥ 1.5 为优质
+assert.deepEqual(ids(filterItems(list, false, '甲')), ['a', 'c']);
+assert.deepEqual(ids(filterItems(list, true, '甲')), ['c']);
+assert.deepEqual(ids(filterItems(list, false, '不存在的站点')), []);
+assert.equal(filterItems([{ url: 'https://x.com/' }], false, 'x.com').length, 1);  // 无 site_name 时按域名归组
 
 console.log('homepage unit tests: ok');
